@@ -328,7 +328,7 @@ def test_summary_cli_emits_json_without_sensitive_fields(monkeypatch, domains):
 
         def get_buckets(self):
             return {
-                "aw-watcher-web-chrome-laptop": {
+                "aw-watcher-web-chrome_laptop": {
                     "type": "web.tab.current",
                     "hostname": "laptop",
                 }
@@ -361,6 +361,6 @@ def test_summary_cli_emits_json_without_sensitive_fields(monkeypatch, domains):
     assert payload["redaction"]["full_urls"] == "omitted"
     assert ("github.com" in result.stdout) == domains
     # Sound in the browser counts as active, so the totals need it either way
-    assert "aw-watcher-web-chrome-laptop" in queries[0]
+    assert "aw-watcher-web-chrome_laptop" in queries[0]
     assert '"title"' not in result.stdout
     assert '"url"' not in result.stdout
