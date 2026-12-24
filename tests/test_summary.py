@@ -2,6 +2,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Dict
 
+import pytest
 from click.testing import CliRunner
 
 from aw_client import cli, queries
@@ -308,7 +309,10 @@ def test_get_classes_reuses_caller_client():
     ]
 
 
-def test_summary_cli_emits_json_without_sensitive_fields(monkeypatch):
+@pytest.mark.parametrize("domains", [True, False])
+def test_summary_cli_emits_json_without_sensitive_fields(monkeypatch, domains):
+    queries = []
+
     class FakeClient:
         def __init__(self, *args, **kwargs):
             pass
@@ -330,7 +334,8 @@ def test_summary_cli_emits_json_without_sensitive_fields(monkeypatch):
                 }
             }
 
-        def query(self, query, periods, cache=False):
+        def query(self, query, periods):
+            queries.append(query)
             return [AGGREGATE_RESULT]
 
     monkeypatch.setattr(cli.aw_client, "ActivityWatchClient", FakeClient)
@@ -346,6 +351,7 @@ def test_summary_cli_emits_json_without_sensitive_fields(monkeypatch):
             "2026-08-17T12:00:00",
             "--format",
             "json",
+            "--include-domains" if domains else "--no-domains",
         ],
     )
 
@@ -353,6 +359,8 @@ def test_summary_cli_emits_json_without_sensitive_fields(monkeypatch):
     payload = json.loads(result.stdout)
     assert payload["source"] == "activitywatch"
     assert payload["redaction"]["full_urls"] == "omitted"
-    assert "github.com" in result.stdout
+    assert ("github.com" in result.stdout) == domains
+    # Sound in the browser counts as active, so the totals need it either way
+    assert "aw-watcher-web-chrome-laptop" in queries[0]
     assert '"title"' not in result.stdout
     assert '"url"' not in result.stdout

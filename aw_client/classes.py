@@ -11,7 +11,6 @@ from typing import (
     Dict,
     List,
     Optional,
-    Protocol,
     Tuple,
 )
 
@@ -21,11 +20,6 @@ logger = logging.getLogger(__name__)
 
 CategoryId = List[str]
 CategorySpec = Dict[str, Any]
-
-
-class SettingsClient(Protocol):
-    def get_setting(self, key: str) -> Any: ...
-
 
 default_classes: List[Tuple[CategoryId, CategorySpec]] = [
     (["Work"], {"type": "regex", "regex": "Google Docs|libreoffice|ReText"}),
@@ -73,17 +67,14 @@ default_classes: List[Tuple[CategoryId, CategorySpec]] = [
 
 
 def get_classes(
-    client: Optional[SettingsClient] = None,
+    awc: Optional[aw_client.ActivityWatchClient] = None,
 ) -> List[Tuple[List[str], dict]]:
     """
-    Get classes from server-side settings.
-    Might throw a 404 if not set yet, in which case we use the default classes as a fallback.
+    Get classes from server-side settings using the supplied client, or a new default client.
+    Missing, empty or unavailable settings fall back to the default classes.
     """
-    # Reuse the caller's client when available so host, port, testing mode, and
-    # authentication settings stay consistent with the query being performed.
-    awc = client or aw_client.ActivityWatchClient(
-        f"get-setting-{random.randint(0, 10000)}"
-    )
+    if awc is None:
+        awc = aw_client.ActivityWatchClient(f"get-setting-{random.randint(0, 10000)}")
     try:
         classes = awc.get_setting("classes")
     except Exception:
