@@ -6,7 +6,6 @@ import textwrap
 
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
-from zoneinfo import ZoneInfo
 
 import click
 from aw_core import Event
@@ -141,6 +140,9 @@ def query(
         query = f.read()
 
     if timezone:
+        # Python 3.8 has no zoneinfo: imported here, only --timezone needs 3.9
+        from zoneinfo import ZoneInfo
+
         zone_info = ZoneInfo(timezone)
         if start.tzinfo is None:
             start = start.replace(tzinfo=zone_info)
