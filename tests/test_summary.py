@@ -1,6 +1,6 @@
 import json
 from datetime import datetime, timezone
-from typing import Any, Dict
+from typing import Any, Dict, cast
 
 import pytest
 from click.testing import CliRunner
@@ -170,8 +170,9 @@ def test_find_browser_buckets_matches_the_shared_hostname_ladder():
             for bucket in buckets.values()
             if _bucket_hostname(bucket["id"], bucket) is None
         )
-        assert find_browser_buckets(buckets, host, include_legacy=True) == sorted(
-            set(attributed + unattributed)
+        assert (
+            find_browser_buckets(buckets, host, include_legacy=True)
+            == attributed + unattributed
         )
 
     # Precedence is inherited from the ladder, not decided here: when a synced
@@ -182,6 +183,22 @@ def test_find_browser_buckets_matches_the_shared_hostname_ladder():
         _bucket_hostname("brave-server-synced-from-laptop", {"hostname": "server"})
         == "server"
     )
+
+
+def test_legacy_bucket_does_not_replace_the_hosts_own():
+    """The query takes the first bucket of each browser."""
+    web = {"type": "web.tab.current"}
+    buckets = {
+        "aw-watcher-web-firefox": {**web, "hostname": "unknown"},
+        "aw-watcher-web-chrome": {**web, "hostname": "unknown"},
+        "aw-watcher-web-firefox_laptop": {**web, "hostname": "laptop"},
+    }
+    found = find_browser_buckets(buckets, "laptop", include_legacy=True)
+
+    assert dict(queries.browsersWithBuckets(found)) == {
+        "firefox": "aw-watcher-web-firefox_laptop",
+        "chrome": "aw-watcher-web-chrome",
+    }
 
 
 def test_build_summary_records_legacy_bucket_policy():
@@ -304,7 +321,7 @@ def test_get_classes_reuses_caller_client():
                 }
             ]
 
-    assert get_classes(SettingsClient()) == [
+    assert get_classes(cast(Any, SettingsClient())) == [
         (["Products", "Example"], {"type": "regex", "regex": "Example"})
     ]
 
@@ -328,10 +345,12 @@ def test_summary_cli_emits_json_without_sensitive_fields(monkeypatch, domains):
 
         def get_buckets(self):
             return {
+                "aw-watcher-window_laptop": {"type": "currentwindow"},
+                "aw-watcher-afk_laptop": {"type": "afkstatus"},
                 "aw-watcher-web-chrome_laptop": {
                     "type": "web.tab.current",
                     "hostname": "laptop",
-                }
+                },
             }
 
         def query(self, query, periods):
@@ -364,3 +383,18 @@ def test_summary_cli_emits_json_without_sensitive_fields(monkeypatch, domains):
     assert "aw-watcher-web-chrome_laptop" in queries[0]
     assert '"title"' not in result.stdout
     assert '"url"' not in result.stdout
+
+
+def test_summary_cli_names_the_computers_it_knows(monkeypatch):
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def get_buckets(self):
+            return {"aw-watcher-window_laptop": {}, "aw-watcher-afk_laptop": {}}
+
+    monkeypatch.setattr(cli.aw_client, "ActivityWatchClient", FakeClient)
+    result = CliRunner().invoke(cli.main, ["summary", "labtop"])
+
+    assert result.exit_code == 1
+    assert "Computers with data: laptop" in result.output

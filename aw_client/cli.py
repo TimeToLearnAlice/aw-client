@@ -124,7 +124,8 @@ def events(obj: _Context, bucket_id: str):
 @click.option(
     "--timezone",
     help="Time zone for start and stop options."
-    " Must be a valid IANA identifier like e.g. 'Europe/Warsaw'.",
+    " Must be a valid IANA identifier like e.g. 'Europe/Warsaw'."
+    " Defaults to the system time zone.",
 )
 @click.pass_obj
 def query(
@@ -146,6 +147,10 @@ def query(
             start = start.replace(tzinfo=zone_info)
         if stop.tzinfo is None:
             stop = stop.replace(tzinfo=zone_info)
+    if not start.tzinfo:
+        start = start.astimezone()
+    if not stop.tzinfo:
+        stop = stop.astimezone()
 
     result = obj.client.query(query, [(start, stop)], cache=cache or None, name=name)
     if _json:
@@ -249,12 +254,12 @@ def _parse_events(events: List[dict]) -> List[Event]:
 
 
 def print_top(events: List[Event], key=lambda e: e.data, title="Events", n=10):
-    print(f"Top {n} {title}" + (f" (out of {len(events)})" if len(events) > 10 else ""))
+    print(f"Top {n} {title}" + (f" (out of {len(events)})" if len(events) > n else ""))
     print(
         tabulate(
             [
                 (event.duration, key(event))
-                for event in sorted(events, key=lambda e: e.duration, reverse=True)[:10]
+                for event in sorted(events, key=lambda e: e.duration, reverse=True)[:n]
             ],
             headers=["Duration", "Key"],
         )
@@ -411,6 +416,15 @@ def summary(
         raise click.ClickException("--stop must be later than --start")
 
     buckets = obj.client.get_buckets()
+    for watcher in ("aw-watcher-window", "aw-watcher-afk"):
+        if not any(bid.startswith(f"{watcher}_{hostname}") for bid in buckets):
+            known = sorted(
+                bid.split("_", 1)[1] for bid in buckets if bid.startswith(f"{watcher}_")
+            )
+            raise click.ClickException(
+                f"No data from {watcher} for '{hostname}'. "
+                f"Computers with data: {', '.join(known) or 'none'}"
+            )
     # Also with --no-domains: a tab that plays sound counts as active, so the
     # totals would change without the browser.
     browser_buckets = find_browser_buckets(

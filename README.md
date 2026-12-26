@@ -74,7 +74,8 @@ Browser buckets are scoped to `HOSTNAME`. Buckets that report no hostname (or
 `unknown`) cannot be attributed to a machine, so they are excluded by default — on a
 server collecting from several machines they may belong to a different host. A synced
 bucket (its name ends in `-synced-from-HOST`) counts for the machine it comes from. If you
-run a single-machine server and want those legacy buckets counted, opt in:
+run a single-machine server and want those legacy buckets counted, opt in (only for
+browsers that have no bucket of `HOSTNAME`'s own):
 
 ```bash
 aw-client summary HOSTNAME --start 2026-08-17 --stop 2026-08-18 --include-legacy-buckets
@@ -122,6 +123,24 @@ baseurl = "https://aw-testing.example.com/activitywatch"
 Local API-key discovery and proxy bypass use the configured URL's actual host
 and port, not the default loopback address. Remote URLs do not receive a key
 read from the local server configuration.
+
+## Query categories: migration note
+
+`QueryParams`, `DesktopQueryParams` and `AndroidQueryParams` now default
+`classes` to `None`, meaning "fetch categories from server settings". Previously,
+`classes=[]` was also a fetch sentinel; it now explicitly means "no categories",
+so events receive `["Uncategorized"]`. This also applies when forwarding
+`classes` through `multideviceHostParams` and building multidevice queries.
+
+If your caller passes `classes=[]` to request server-side categories, omit the
+argument or pass `classes=None` instead. Code that reads `params.classes` before
+query construction must handle `None` rather than assuming it is iterable.
+Category filters still apply: `filter_classes=[["Work"]]` with `classes=[]`
+returns no events, while `filter_classes=[["Uncategorized"]]` selects them.
+
+`get_classes()` also preserves a stored empty list (including the JSON string
+`"[]"`) instead of substituting default rules. Missing, malformed or unavailable
+settings still fall back to defaults.
 
 ## Desktop-query browser buckets
 

@@ -29,8 +29,11 @@ def find_browser_buckets(
     a different host, so folding them into this host's summary would leak another
     machine's browsing domains. They are excluded unless the caller opts in with
     ``include_legacy``, which is only safe on a single-machine server.
+
+    The host's own buckets come first: the query takes one bucket per browser,
+    so a legacy bucket only fills in for a browser that has none of its own.
     """
-    matches = []
+    own, legacy = set(), set()
     for bucket_id, bucket in buckets.items():
         if bucket.get("type") != "web.tab.current":
             continue
@@ -38,14 +41,10 @@ def find_browser_buckets(
         bid = bucket.get("id") or bucket_id
         bucket_hostname = _bucket_hostname(bid, bucket)
         if bucket_hostname == hostname:
-            pass
+            own.add(bid)
         elif include_legacy and bucket_hostname is None:
-            pass
-        else:
-            continue
-
-        matches.append(bid)
-    return sorted(set(matches))
+            legacy.add(bid)
+    return sorted(own) + sorted(legacy)
 
 
 def _seconds(value: Any) -> float:
